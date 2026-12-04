@@ -13,65 +13,44 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
-    env:
-      PROJECT_DIR: ${{ runner.temp }}/speaking-project
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract Android project
+      - name: Extract project ZIP
         shell: bash
         run: |
-          ZIP_FILE="$GITHUB_WORKSPACE/SpeakingStudio_Android_ThirdEdition.zip"
+          set -euo pipefail
+          archive='SpeakingStudio_Android_ThirdEdition.zip'
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found at repository root."
-            echo "Expected: SpeakingStudio_Android_ThirdEdition.zip"
-            exit 1
-          fi
+          test -f "$archive" || { echo "Missing $archive at repository root"; exit 1; }
+          unzip -q -o "$archive" -d speaking-project
 
-          mkdir -p "$PROJECT_DIR"
-          unzip -q -o "$ZIP_FILE" -d "$PROJECT_DIR"
+          test -f speaking-project/settings.gradle.kts
+          test -f speaking-project/app/build.gradle.kts
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
-            echo "ERROR: settings.gradle.kts was not found inside the ZIP root."
-            echo "Files found:"
-            find "$PROJECT_DIR" -maxdepth 3 -type f
-            exit 1
-          fi
-
-          echo "Project extracted successfully."
-          ls -la "$PROJECT_DIR"
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
 
-      - name: Install Android platform and build tools
-        run: |
-          sdkmanager --install "platforms;android-35" "build-tools;34.0.0"
+      - name: Install Android SDK packages
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;34.0.0'
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: |
-          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+        working-directory: speaking-project
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: SpeakingStudio-debug-apk
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: speaking-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
